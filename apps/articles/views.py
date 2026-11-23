@@ -241,10 +241,11 @@ class CategoryArticleListView(BreadcrumbMixin, ListView):
                 .build())
     
     def get_context_data(self, **kwargs):
-        """Add category information to context."""
+        """Add category information and all categories for filter bar to context."""
         context = super().get_context_data(**kwargs)
         from django.urls import reverse
         context['clear_url'] = reverse('articles:list')
+        context['categories'] = Category.objects.all().order_by('name')
         
         # Get the category
         category_slug = self.kwargs.get('slug')

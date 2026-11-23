@@ -54,6 +54,59 @@ from apps.seo.mixins import DashboardBreadcrumbMixin
 from apps.seo.breadcrumbs import BreadcrumbTrail
 
 
+def _serialize_formset_sync_state(formsets):
+    """Serialize saved formset PKs and deletion flags so AJAX clients stay in sync with DB state."""
+    state = {}
+    for fs in formsets:
+        forms_info = []
+        initial_count = 0
+        for idx, subform in enumerate(fs.forms):
+            cleaned = getattr(subform, 'cleaned_data', {}) or {}
+            is_deleted = bool(cleaned.get('DELETE'))
+            pk = None if is_deleted else subform.instance.pk
+            if pk is not None:
+                initial_count += 1
+            forms_info.append({
+                'index': idx,
+                'id': pk,
+                'deleted': is_deleted,
+            })
+        state[fs.prefix] = {
+            'initial_forms': initial_count,
+            'forms': forms_info,
+        }
+        for subform in fs.forms:
+            nested = getattr(subform, 'program_formset', None)
+            if nested is not None:
+                state.update(_serialize_formset_sync_state([nested]))
+    return state
+
+
+def _build_ajax_form_errors_json(form, context, formset_names):
+    """Build standardized JSON error response for AJAX form/formset validation failures."""
+    all_errors = {}
+    for field, errors in form.errors.items():
+        all_errors[field] = errors
+    for fs_name in formset_names:
+        fs = context.get(fs_name)
+        if fs and not fs.is_valid():
+            for i, form_err in enumerate(fs.errors):
+                if form_err:
+                    all_errors[f'{fs_name}_{i}'] = form_err
+            if fs.non_form_errors():
+                all_errors[f'{fs_name}_non_field'] = list(fs.non_form_errors())
+            if fs_name == 'faculty_formset':
+                for i, faculty_form in enumerate(fs):
+                    nested = getattr(faculty_form, 'program_formset', None)
+                    if nested is not None and not nested.is_valid():
+                        for j, prog_err in enumerate(nested.errors):
+                            if prog_err:
+                                all_errors[f'faculty_{i}_program_{j}'] = prog_err
+                        if nested.non_form_errors():
+                            all_errors[f'faculty_{i}_program_non_field'] = list(nested.non_form_errors())
+    return JsonResponse({"status": "error", "errors": all_errors}, status=400)
+
+
 @method_decorator(never_cache, name='dispatch')
 class DashboardLoginView(View):
     """
@@ -1902,7 +1955,11 @@ class UniversityUpdateView(ContentAdminRequiredMixin, DashboardBreadcrumbMixin, 
                         )
                 
                 if self._is_ajax():
-                    return JsonResponse({"status": "success", "message": "تم حفظ المسودة بنجاح."})
+                    return JsonResponse({
+                        "status": "success",
+                        "message": "تم حفظ المسودة بنجاح.",
+                        "formsets": _serialize_formset_sync_state([faq_formset, faculty_formset, attachment_formset]),
+                    })
                 return redirect(self.get_success_url())
             except Exception as e:
                 logger.error(f"Error updating university: {e}")
@@ -1949,27 +2006,9 @@ class UniversityUpdateView(ContentAdminRequiredMixin, DashboardBreadcrumbMixin, 
     def form_invalid(self, form):
         """Handle form errors."""
         if self._is_ajax():
-            context = self.get_context_data()
-            all_errors = {}
-            for field, errors in form.errors.items():
-                all_errors[field] = errors
-            for fs_name in ['faq_formset', 'faculty_formset', 'attachment_formset']:
-                fs = context.get(fs_name)
-                if fs and not fs.is_valid():
-                    for i, form_err in enumerate(fs.errors):
-                        if form_err:
-                            all_errors[f'{fs_name}_{i}'] = form_err
-                    if fs.non_form_errors():
-                        all_errors[f'{fs_name}_non_field'] = list(fs.non_form_errors())
-                    if fs_name == 'faculty_formset':
-                        for i, faculty_form in enumerate(fs):
-                            if hasattr(faculty_form, 'program_formset') and not faculty_form.program_formset.is_valid():
-                                for j, prog_err in enumerate(faculty_form.program_formset.errors):
-                                    if prog_err:
-                                        all_errors[f'faculty_{i}_program_{j}'] = prog_err
-                                if faculty_form.program_formset.non_form_errors():
-                                    all_errors[f'faculty_{i}_program_non_field'] = list(faculty_form.program_formset.non_form_errors())
-            return JsonResponse({"status": "error", "errors": all_errors}, status=400)
+            return _build_ajax_form_errors_json(
+                form, self.get_context_data(), ['faq_formset', 'faculty_formset', 'attachment_formset']
+            )
         for field, errors in form.errors.items():
             for error in errors:
                 messages.error(self.request, f'{error}')
@@ -2667,7 +2706,11 @@ class InstituteUpdateView(ContentAdminRequiredMixin, DashboardBreadcrumbMixin, L
                         )
                 
                 if self._is_ajax():
-                    return JsonResponse({"status": "success", "message": "تم حفظ المسودة بنجاح."})
+                    return JsonResponse({
+                        "status": "success",
+                        "message": "تم حفظ المسودة بنجاح.",
+                        "formsets": _serialize_formset_sync_state([course_formset, attachment_formset, faq_formset]),
+                    })
                 return redirect(self.get_success_url())
             except Exception as e:
                 import logging
@@ -2700,6 +2743,10 @@ class InstituteUpdateView(ContentAdminRequiredMixin, DashboardBreadcrumbMixin, L
 
     def form_invalid(self, form):
         """Handle form errors."""
+        if self._is_ajax():
+            return _build_ajax_form_errors_json(
+                form, self.get_context_data(), ['course_formset', 'attachment_formset', 'faq_formset']
+            )
         for field, errors in form.errors.items():
             for error in errors:
                 messages.error(self.request, f'{error}')
@@ -3105,7 +3152,11 @@ class MajorUpdateView(ContentAdminRequiredMixin, DashboardBreadcrumbMixin, LockV
                         )
                 
                 if self._is_ajax():
-                    return JsonResponse({"status": "success", "message": "تم حفظ المسودة بنجاح."})
+                    return JsonResponse({
+                        "status": "success",
+                        "message": "تم حفظ المسودة بنجاح.",
+                        "formsets": _serialize_formset_sync_state([subjects_formset, salary_formset, countries_formset, faqs_formset, attachments_formset]),
+                    })
                 return redirect(self.get_success_url())
             except Exception as e:
                 import logging
@@ -3117,6 +3168,11 @@ class MajorUpdateView(ContentAdminRequiredMixin, DashboardBreadcrumbMixin, LockV
 
     def form_invalid(self, form):
         """Handle form errors."""
+        if self._is_ajax():
+            return _build_ajax_form_errors_json(
+                form, self.get_context_data(),
+                ['subjects_formset', 'salary_formset', 'countries_formset', 'faqs_formset', 'attachments_formset']
+            )
         for field, errors in form.errors.items():
             for error in errors:
                 messages.error(self.request, f'{error}')
@@ -4140,7 +4196,11 @@ class ArticleUpdateView(ContentAdminRequiredMixin, DashboardBreadcrumbMixin, Loc
                         )
                 
                 if self._is_ajax():
-                    return JsonResponse({"status": "success", "message": "تم حفظ المسودة بنجاح."})
+                    return JsonResponse({
+                        "status": "success",
+                        "message": "تم حفظ المسودة بنجاح.",
+                        "formsets": _serialize_formset_sync_state([faq_formset, attachment_formset]),
+                    })
                 return redirect(self.get_success_url())
             except Exception as e:
                 import logging
@@ -4160,6 +4220,10 @@ class ArticleUpdateView(ContentAdminRequiredMixin, DashboardBreadcrumbMixin, Loc
 
     def form_invalid(self, form):
         """Handle form errors."""
+        if self._is_ajax():
+            return _build_ajax_form_errors_json(
+                form, self.get_context_data(), ['faq_formset', 'attachment_formset']
+            )
         for field, errors in form.errors.items():
             for error in errors:
                 messages.error(self.request, f'{error}')

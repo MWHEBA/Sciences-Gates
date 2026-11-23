@@ -2860,6 +2860,41 @@ img#intlPhoneFlag {
   margin-bottom: 3rem;
 }
 
+/* Category Filter Bar */
+.category-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem;
+  margin-bottom: 2rem;
+}
+
+.category-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.5rem 1rem;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border-color);
+  background: var(--bg-white);
+  color: var(--text-body);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: border-color 200ms ease, background-color 200ms ease, color 200ms ease;
+}
+
+.category-filter-pill:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--primary-light);
+}
+
+.category-filter-pill.is-active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--bg-white);
+}
+
 .article-list-item {
   background: var(--bg-white);
   border: 1px solid var(--border-color);

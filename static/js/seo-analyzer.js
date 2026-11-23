@@ -384,6 +384,63 @@
     }
   }
 
+  function syncFormsetsAfterAjaxSave(targetForm, formsetsState) {
+    Object.keys(formsetsState).forEach(function (prefix) {
+      var data = formsetsState[prefix];
+      if (!data || !Array.isArray(data.forms)) return;
+
+      var toRemove = [];
+      data.forms.forEach(function (item) {
+        var idInput = targetForm.querySelector('[name="' + prefix + '-' + item.index + '-id"]');
+        if (!idInput) return;
+
+        if (item.deleted) {
+          var rowEl = idInput.closest(
+            '[data-faq-index], [data-course-index], [data-row-index], [data-form-index], .faq-item, .course-item, .faculty-item, .subject-item, .salary-item, .country-item'
+          );
+          if (rowEl) {
+            toRemove.push(rowEl);
+          } else {
+            idInput.value = '';
+            var delInput = targetForm.querySelector('[name="' + prefix + '-' + item.index + '-DELETE"]');
+            if (delInput) {
+              if (delInput.type === 'checkbox') delInput.checked = false;
+              else delInput.value = '';
+            }
+          }
+        } else if (item.id !== null && item.id !== undefined) {
+          idInput.value = String(item.id);
+        }
+      });
+
+      toRemove.forEach(function (el) {
+        el.remove();
+      });
+
+      if (prefix === 'faqs' && window.faqManager) {
+        window.faqManager.reindexForms();
+        window.faqManager.updateState();
+      } else if (prefix === 'courses' && window.coursesManager) {
+        window.coursesManager.reindexForms();
+        window.coursesManager.updateState();
+      } else if (prefix === 'subjects_tables' && window.subjectsManager) {
+        window.subjectsManager.reindexForms();
+        window.subjectsManager.updateState();
+      } else if (prefix === 'salary_tables' && window.salariesManager) {
+        window.salariesManager.reindexForms();
+        window.salariesManager.updateState();
+      } else if (prefix === 'countries_tables' && window.countriesManager) {
+        window.countriesManager.reindexForms();
+        window.countriesManager.updateState();
+      }
+
+      var initialInput = document.getElementById('id_' + prefix + '-INITIAL_FORMS');
+      if (initialInput && typeof data.initial_forms === 'number') {
+        initialInput.value = String(data.initial_forms);
+      }
+    });
+  }
+
   async function runAnalyze(btn, status, details, isPreviewMode) {
     try {
       btn.disabled = true;
@@ -416,6 +473,10 @@
         details.innerHTML = '<div style="background:var(--danger-light);color:var(--danger);border:1px solid var(--danger);border-radius:var(--radius-sm);padding:12px;font-size:13px;direction:rtl;text-align:right;"><ul style="margin:0;padding-right:20px;">' + (errList || '<li>يرجى مراجعة الحقول الإلزامية أو المرفقات في الصفحة.</li>') + '</ul></div>';
         details.style.display = 'block';
         return;
+      }
+
+      if (saveJson.formsets) {
+        syncFormsetsAfterAjaxSave(form, saveJson.formsets);
       }
 
       status.innerHTML = '<span style="color:var(--text-secondary)">🔄 جاري تشغيل فحص الـ SEO...</span>';

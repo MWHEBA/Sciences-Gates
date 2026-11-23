@@ -224,7 +224,7 @@
 
                         <div id="faq-items-container">
                             {% for faq_form in faq_formset %}
-                            <div class="faq-item faq-item--existing faq-item--visible" data-faq-index="{{ forloop.counter0 }}">
+                            <div class="faq-item faq-item--existing faq-item--visible{% if faq_form.DELETE.value %} faq-item--deleted{% endif %}" data-faq-index="{{ forloop.counter0 }}"{% if faq_form.DELETE.value %} style="display: none;"{% endif %}>
                                 <div class="faq-item__header">
                                     <div class="faq-item__drag-handle" title="اسحب لإعادة الترتيب">
                                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -269,7 +269,7 @@
                                     </div>
                                     {{ faq_form.sort_order }}
                                     {{ faq_form.id }}
-                                    <input type="hidden" name="faqs-{{ forloop.counter0 }}-DELETE" value="">
+                                    <input type="hidden" name="faqs-{{ forloop.counter0 }}-DELETE" value="{% if faq_form.DELETE.value %}on{% endif %}">
                                 </div>
                             </div>
                             {% endfor %}
