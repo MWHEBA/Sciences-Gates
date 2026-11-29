@@ -121,6 +121,12 @@
                 </div>
 
 
+                {% if TURNSTILE_SITE_KEY %}
+                <div class="form-group">
+                    <div class="cf-turnstile" data-sitekey="{{ TURNSTILE_SITE_KEY }}" data-language="ar" data-theme="light" data-size="flexible"></div>
+                </div>
+                {% endif %}
+
                 <!-- Submit Button -->
                 <div class="form-group">
                     <button 

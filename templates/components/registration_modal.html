@@ -258,6 +258,12 @@
                         <textarea name="notes" id="reg_notes" class="reg-form-textarea" rows="2" placeholder="أي تفاصيل أو متطلبات خاصة ترغب في إخبارنا بها..." enterkeyhint="send">{{ reg_modal_data.notes|default:'' }}</textarea>
                     </div>
 
+                    {% if TURNSTILE_SITE_KEY %}
+                    <div class="reg-form-group">
+                        <div class="cf-turnstile" data-sitekey="{{ TURNSTILE_SITE_KEY }}" data-language="ar" data-theme="light" data-size="flexible"></div>
+                    </div>
+                    {% endif %}
+
                 </div>
 
             </div>

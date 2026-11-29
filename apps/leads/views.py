@@ -15,8 +15,13 @@ from apps.seo.mixins import BreadcrumbMixin
 from apps.seo.breadcrumbs import BreadcrumbTrail
 from .models import Lead, LeadType, LeadRejectionLog
 from .forms import LeadForm, ContactLeadForm, RegistrationLeadForm, normalize_phone
+import ipaddress
+import json
 import logging
 import re
+import urllib.error
+import urllib.parse
+import urllib.request
 
 logger = logging.getLogger('apps.leads.submissions')
 
@@ -32,8 +37,26 @@ def _is_ajax(request):
 # accepted leads count toward the per-IP+phone cap, so a visitor correcting a
 # validation error is never locked out by their own retries.
 RATE_LIMIT_WINDOW_SECONDS = 3600
-MAX_POSTS_PER_IP = 60
-MAX_ACCEPTED_PER_IP_PHONE = 20
+MAX_POSTS_PER_IP = 15
+MAX_ACCEPTED_PER_IP_PHONE = 10
+TURNSTILE_VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
+
+
+def _rate_limit_ip_key(ip_address):
+    """
+    Normalize client IP for rate limiting.
+    IPv6 addresses are grouped by their /64 subnet so bots rotating addresses
+    within a single allocation cannot bypass per-IP rate limits.
+    """
+    if not ip_address:
+        return 'unknown'
+    try:
+        ip_obj = ipaddress.ip_address(ip_address.strip())
+        if ip_obj.version == 6:
+            return str(ipaddress.IPv6Network(f'{ip_obj}/64', strict=False))
+        return str(ip_obj)
+    except ValueError:
+        return ip_address.strip()
 
 
 def _source_kind(request):
@@ -187,17 +210,87 @@ class LeadSubmitView(BreadcrumbMixin, FormView):
         self.rate_limit_exceeded = True
         return super().form_invalid(self.get_form())
 
+    def _should_enforce_turnstile(self):
+        from django.conf import settings
+        import sys
+        if not getattr(settings, 'TURNSTILE_SECRET_KEY', ''):
+            return False
+        if getattr(settings, 'ENFORCE_TURNSTILE_IN_TESTS', False):
+            return True
+        is_test_run = getattr(settings, 'TESTING', False) or 'test' in sys.argv
+        return not is_test_run
+
+    def _verify_turnstile(self, request, ip_address):
+        """
+        Verify Cloudflare Turnstile token server-side.
+        Fails closed on missing/invalid tokens, and fails open on Cloudflare
+        network timeouts so an upstream outage never drops legitimate leads.
+        """
+        from django.conf import settings
+        token = (request.POST.get('cf-turnstile-response') or '').strip()
+        if not token:
+            return False, 'turnstile_missing'
+
+        payload = urllib.parse.urlencode({
+            'secret': settings.TURNSTILE_SECRET_KEY,
+            'response': token,
+            'remoteip': ip_address or '',
+        }).encode('utf-8')
+        req = urllib.request.Request(
+            TURNSTILE_VERIFY_URL,
+            data=payload,
+            headers={'Content-Type': 'application/x-www-form-urlencoded'},
+            method='POST',
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                result = json.loads(resp.read().decode('utf-8'))
+        except (urllib.error.URLError, TimeoutError, ValueError) as exc:
+            logger.warning('Turnstile verification error (failing open): %s', exc)
+            return True, 'turnstile_network_error'
+
+        if result.get('success'):
+            return True, 'ok'
+
+        logger.warning(
+            'Turnstile rejected ip=%s error_codes=%s',
+            ip_address,
+            result.get('error-codes'),
+        )
+        return False, 'turnstile_failed'
+
+    def _turnstile_failed_response(self, reason):
+        self._log_outcome('rejected', reason, level=logging.WARNING)
+        err_msg = 'فشل التحقق الأمني. يرجى تحديث الصفحة وإتمام التحقق ثم المحاولة مرة أخرى.'
+        if _is_ajax(self.request):
+            return JsonResponse({
+                'success': False,
+                'turnstile_error': True,
+                'message': err_msg,
+            }, status=400)
+
+        messages.error(self.request, err_msg)
+        self.rate_limit_exceeded = True
+        return super().form_invalid(self.get_form())
+
     def post(self, request, *args, **kwargs):
         from django.core.cache import cache
         from apps.core.utils import get_client_ip
         ip_address = get_client_ip(request)
-        post_key = f"lead_post_count_{ip_address}"
+        rate_key_ip = _rate_limit_ip_key(ip_address)
+        post_key = f"lead_post_count_{rate_key_ip}"
         posts = cache.get(post_key, 0)
 
         if posts >= MAX_POSTS_PER_IP and not self._is_testing():
             return self._rate_limited_response('rate_limit_ip')
 
         cache.set(post_key, posts + 1, RATE_LIMIT_WINDOW_SECONDS)
+
+        if self._should_enforce_turnstile():
+            ok, ts_reason = self._verify_turnstile(request, ip_address)
+            if not ok:
+                return self._turnstile_failed_response(ts_reason)
+
         return super().post(request, *args, **kwargs)
 
     def get_form_class(self):

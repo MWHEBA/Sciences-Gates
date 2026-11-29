@@ -179,12 +179,12 @@ class SecurityHeadersMiddleware:
         # 1. Content-Security-Policy (Alpine.js & Tailwind compliant)
         csp_policy = (
             "default-src 'self'; "
-            "script-src 'self' 'unsafe-inline' 'unsafe-eval' cdn.jsdelivr.net www.googletagmanager.com; "
+            "script-src 'self' 'unsafe-inline' 'unsafe-eval' cdn.jsdelivr.net www.googletagmanager.com https://challenges.cloudflare.com; "
             "style-src 'self' 'unsafe-inline' fonts.googleapis.com cdnjs.cloudflare.com cdn.jsdelivr.net; "
             "font-src 'self' fonts.gstatic.com cdnjs.cloudflare.com cdn.jsdelivr.net data:; "
             "img-src 'self' data: https:; "
-            "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com; "
-            "connect-src 'self' www.google-analytics.com https://get.geojs.io https://ipapi.co; "
+            "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://challenges.cloudflare.com; "
+            "connect-src 'self' www.google-analytics.com https://get.geojs.io https://ipapi.co https://challenges.cloudflare.com; "
             "object-src 'none'; "
             "base-uri 'self'; "
             "form-action 'self'; "

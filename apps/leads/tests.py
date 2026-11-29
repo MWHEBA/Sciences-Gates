@@ -1839,3 +1839,117 @@ class Phase6VerificationTests(TestCase):
 
     
 
+
+
+class TurnstileAndIPv6RateLimitTests(TestCase):
+    """Tests for Cloudflare Turnstile verification and IPv6 /64 subnet rate limiting."""
+
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+        self.submit_url = reverse('leads:submit')
+        self.valid_data = {
+            'lead_type': 'contact',
+            'name': 'سارة محمد',
+            'email': 'sara.mohamed@example.com',
+            'phone': '+966501234567',
+            'message': 'استفسار عن البكالوريوس في ماليزيا',
+            'hp_field_x': '',
+        }
+
+    def test_turnstile_missing_token_rejected_when_enforced(self):
+        from django.test import override_settings
+        from apps.leads.models import LeadRejectionLog
+        with override_settings(TURNSTILE_SECRET_KEY='test-secret', ENFORCE_TURNSTILE_IN_TESTS=True):
+            res = self.client.post(
+                self.submit_url,
+                data=self.valid_data,
+                HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+            )
+        self.assertEqual(res.status_code, 400)
+        body = res.json()
+        self.assertFalse(body['success'])
+        self.assertTrue(body.get('turnstile_error'))
+        self.assertEqual(Lead.objects.count(), 0)
+        self.assertTrue(LeadRejectionLog.objects.filter(reason='turnstile_missing').exists())
+
+    def test_turnstile_invalid_token_rejected(self):
+        import json
+        from unittest.mock import patch, MagicMock
+        from django.test import override_settings
+        from apps.leads.models import LeadRejectionLog
+
+        mock_resp = MagicMock()
+        mock_resp.read.return_value = json.dumps({'success': False, 'error-codes': ['invalid-input-response']}).encode('utf-8')
+        mock_resp.__enter__.return_value = mock_resp
+
+        with override_settings(TURNSTILE_SECRET_KEY='test-secret', ENFORCE_TURNSTILE_IN_TESTS=True):
+            with patch('urllib.request.urlopen', return_value=mock_resp):
+                data = {**self.valid_data, 'cf-turnstile-response': 'bad-token'}
+                res = self.client.post(
+                    self.submit_url,
+                    data=data,
+                    HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+                )
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(Lead.objects.count(), 0)
+        self.assertTrue(LeadRejectionLog.objects.filter(reason='turnstile_failed').exists())
+
+    def test_turnstile_valid_token_accepted(self):
+        import json
+        from unittest.mock import patch, MagicMock
+        from django.test import override_settings
+
+        mock_resp = MagicMock()
+        mock_resp.read.return_value = json.dumps({'success': True}).encode('utf-8')
+        mock_resp.__enter__.return_value = mock_resp
+
+        with override_settings(TURNSTILE_SECRET_KEY='test-secret', ENFORCE_TURNSTILE_IN_TESTS=True):
+            with patch('urllib.request.urlopen', return_value=mock_resp):
+                data = {**self.valid_data, 'cf-turnstile-response': 'valid-token'}
+                res = self.client.post(
+                    self.submit_url,
+                    data=data,
+                    HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+                )
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.json()['success'])
+        self.assertEqual(Lead.objects.count(), 1)
+
+    def test_turnstile_network_timeout_fails_open(self):
+        import urllib.error
+        from unittest.mock import patch
+        from django.test import override_settings
+
+        with override_settings(TURNSTILE_SECRET_KEY='test-secret', ENFORCE_TURNSTILE_IN_TESTS=True):
+            with patch('urllib.request.urlopen', side_effect=urllib.error.URLError('timeout')):
+                data = {**self.valid_data, 'cf-turnstile-response': 'some-token'}
+                res = self.client.post(
+                    self.submit_url,
+                    data=data,
+                    HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+                )
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.json()['success'])
+        self.assertEqual(Lead.objects.count(), 1)
+
+    def test_ipv6_slash64_subnet_rate_limiting(self):
+        from unittest.mock import patch
+        from django.core.cache import cache
+        from apps.leads.views import MAX_POSTS_PER_IP, LeadSubmitView, _rate_limit_ip_key
+
+        ip1 = '2a05:f480:2400:2b61:1310:77d3:a8ed:c609'
+        ip2 = '2a05:f480:2400:2b61:8616:f9eb:ad17:6288'
+        self.assertEqual(_rate_limit_ip_key(ip1), _rate_limit_ip_key(ip2))
+
+        with patch.object(LeadSubmitView, '_is_testing', return_value=False):
+            with patch.object(LeadSubmitView, '_should_enforce_turnstile', return_value=False):
+                cache.set(f'lead_post_count_{_rate_limit_ip_key(ip1)}', MAX_POSTS_PER_IP, 3600)
+                res = self.client.post(
+                    self.submit_url,
+                    data=self.valid_data,
+                    HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+                    HTTP_CF_CONNECTING_IP=ip2,
+                )
+        self.assertEqual(res.status_code, 429)
+        self.assertTrue(res.json().get('rate_limit'))

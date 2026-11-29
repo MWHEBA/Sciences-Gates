@@ -179,6 +179,16 @@
         });
     }
 
+    function resetTurnstile(form) {
+        if (!form || !window.turnstile) return;
+        var widgets = form.querySelectorAll('.cf-turnstile');
+        widgets.forEach(function (widget) {
+            try {
+                window.turnstile.reset(widget);
+            } catch (e) {}
+        });
+    }
+
     // Attach real-time input numeral conversion and error clearance
     function setupFormInputs(form) {
         var phoneInputs = form.querySelectorAll('input[type="tel"], input[name="phone_number"], input[name="phone"]');
@@ -237,6 +247,17 @@
 
         // Combine country code + phone number
         ensureCombinedPhone(form);
+
+        // Ensure Turnstile challenge is completed when widget is active
+        var turnstileWidget = form.querySelector('.cf-turnstile');
+        if (turnstileWidget && window.turnstile) {
+            var tsInput = form.querySelector('input[name="cf-turnstile-response"]');
+            if (!tsInput || !tsInput.value || !tsInput.value.trim()) {
+                unlockLeadForm(form);
+                showFormAlert(form, 'يرجى إتمام التحقق الأمني أولاً ثم إعادة المحاولة.', 'error');
+                return false;
+            }
+        }
 
         // Wizard-specific client-side step validation if available
         if (form.id === 'regWizardForm') {
@@ -367,6 +388,7 @@
             // 3. Rate Limited (429)
             if (status === 429 || (data && data.rate_limit)) {
                 unlockLeadForm(form);
+                resetTurnstile(form);
                 var rateMsg = (data && data.message) ? data.message : 'تم تجاوز الحد المسموح به من الطلبات خلال الساعة الأخيرة لحماية الخدمة.';
                 showFormAlert(form, rateMsg, 'error');
                 return;
@@ -375,6 +397,7 @@
             // 4. Validation Error (400)
             if (status === 400 && data && data.errors) {
                 unlockLeadForm(form);
+                resetTurnstile(form);
                 var firstInvalidField = null;
                 var errorKeys = Object.keys(data.errors);
 
@@ -415,12 +438,14 @@
 
             // 5. General / Unexpected error
             unlockLeadForm(form);
+            resetTurnstile(form);
             var errMessage = (data && data.message) ? data.message : 'حدث خطأ غير متوقع أثناء إرسال البيانات. يرجى المحاولة مرة أخرى.';
             showFormAlert(form, errMessage, 'error');
         })
         .catch(function (error) {
             clearTimeout(watchdog);
             unlockLeadForm(form);
+            resetTurnstile(form);
             showFormAlert(form, 'تعذر الاتصال بالخادم. يرجى التحقق من اتصال الإنترنت والمحاولة مرة أخرى.', 'error');
         });
     }

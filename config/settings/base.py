@@ -262,6 +262,10 @@ STORAGES = {
 # IndexNow Key Configuration
 INDEXNOW_KEY = config('INDEXNOW_KEY', default='c7a8b9f0e1d2c3b4a5f6e7d8c9b0a1f2')
 
+# Cloudflare Turnstile Configuration
+TURNSTILE_SITE_KEY = config('TURNSTILE_SITE_KEY', default='')
+TURNSTILE_SECRET_KEY = config('TURNSTILE_SECRET_KEY', default='')
+
 # Sorl Thumbnail Optimization (High Compression & Fast Download)
 THUMBNAIL_QUALITY = 75
 THUMBNAIL_FORMAT = 'WEBP'

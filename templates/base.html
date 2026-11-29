@@ -142,6 +142,9 @@
         <script defer src="{% static 'js/lead-forms.min.js' %}"></script>
     {% endif %}
     {% block extra_js %}{% endblock %}
+    {% if TURNSTILE_SITE_KEY %}
+    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+    {% endif %}
 
     
     <!-- Admin Dashboard Floating Button -->

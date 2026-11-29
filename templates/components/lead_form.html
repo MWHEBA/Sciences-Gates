@@ -108,6 +108,10 @@
     </div>
 
 
+    {% if TURNSTILE_SITE_KEY %}
+    <div class="cf-turnstile" data-sitekey="{{ TURNSTILE_SITE_KEY }}" data-language="ar" data-theme="light" data-size="flexible" style="margin: 0.5rem 0;"></div>
+    {% endif %}
+
     <!-- Submit Button -->
     <button type="submit" class="w-full px-4 py-3 rounded-lg font-medium transition-colors duration-200 cursor-pointer bg-primary text-white hover:bg-primary-hover inl-s-cfad47e8da">
         إرسال الطلب الآن
