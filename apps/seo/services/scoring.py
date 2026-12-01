@@ -1,3 +1,29 @@
+import re
+
+_DIACRITICS_RE = re.compile(r'[\u064b-\u065f\u0670]')
+_INVISIBLE_AND_TATWEEL_RE = re.compile(r'[\u0640\u200b-\u200f\u202a-\u202e\u2060\ufeff\u00ad]')
+
+
+def normalize_text(text):
+    """Normalize Arabic/English text by stripping invisible chars, tatweel, diacritics, and normalizing letter variants."""
+    if not text:
+        return ""
+    text = text.lower().strip()
+    text = _INVISIBLE_AND_TATWEEL_RE.sub('', text)
+    text = _DIACRITICS_RE.sub('', text)
+    replacements = {
+        'أ': 'ا',
+        'إ': 'ا',
+        'آ': 'ا',
+        'ة': 'ه',
+        'ى': 'ي',
+    }
+    for src, dest in replacements.items():
+        text = text.replace(src, dest)
+    text = re.sub(r'\s+', ' ', text).strip()
+    return text
+
+
 class SEOScoringEngine:
     def __init__(self, full_page, main_content, model_checks, schema_results, profile):
         self.full_page = full_page
@@ -18,23 +44,7 @@ class SEOScoringEngine:
         self.passed = []
 
     def _normalize(self, text):
-        if not text:
-            return ""
-        import re
-        text = text.lower().strip()
-        text = re.sub(r'\s+', ' ', text)
-        replacements = {
-            'أ': 'ا',
-            'إ': 'ا',
-            'آ': 'ا',
-            'ة': 'ه',
-            'ى': 'ي',
-        }
-        for src, dest in replacements.items():
-            text = text.replace(src, dest)
-        diacritics = re.compile(r'[\u064b-\u0652]')
-        text = diacritics.sub('', text)
-        return text
+        return normalize_text(text)
 
     def _is_match(self, text, keyword, synonyms):
         if not text:

@@ -375,3 +375,61 @@ class TestSanitizeSEOSynonymsCommand(TestCase):
         self.assertEqual(parsed, ["جامعة ليم كوك وينج", "جامعة limkokwing"])
 
 
+class TestPageAnalyzerArabicKeywordCounting(TestCase):
+    """Verify PageSEOAnalyzer counts Arabic keywords/synonyms across HTML tags, prefixes, and invisible chars."""
+
+    def test_normalization_strips_tatweel_and_invisible_chars(self):
+        from apps.seo.services.page_analyzer import normalize_text
+        self.assertEqual(normalize_text("الدراسـات\u200f العليا\u200b في ماليزيا"), "الدراسات العليا في ماليزيا")
+
+    def test_counts_across_tag_boundaries_prefixes_and_elided_al(self):
+        from unittest.mock import patch
+        from apps.articles.models import Article
+        from apps.seo.services.page_analyzer import PageSEOAnalyzer
+
+        html = """
+        <html>
+        <head><title>الدراسات العليا في ماليزيا</title></head>
+        <body>
+            <h1>الدراسات العليا في ماليزيا</h1>
+            <div data-seo-content>
+                <h2>الدراسات العليا في ماليزيا</h2><p>تعد وجهة مميزة للطلاب.</p>
+                <p>أهمية</p><p>الدراسات العليا في ماليزيا</p>
+                <ul><li>بالدراسات العليا في ماليزيا</li><li>للدراسات العليا في ماليزيا</li></ul>
+                <p>ونشير هنا وللدراسات العليا في ماليزيا، وكذلك الدراسـات\u200f العليا في ماليزيا.</p>
+                <p>كما أن التعليم العالي في ماليزيا خيار ممتاز.</p>
+            </div>
+        </body>
+        </html>
+        """
+
+        article = Article(
+            pk=88,
+            title="الدراسات العليا في ماليزيا",
+            slug="postgraduate-malaysia",
+            content="placeholder",
+            focus_keyword="الدراسات العليا في ماليزيا",
+            keyphrase_synonyms="التعليم العالي في ماليزيا",
+        )
+        analyzer = PageSEOAnalyzer()
+        with patch.object(PageSEOAnalyzer, "_render_object_html", return_value=html):
+            _, report = analyzer.analyze(
+                content_type="articles",
+                obj=article,
+                user=None,
+                host="sciencesgates.com",
+                secure=True,
+            )
+
+        # Should count all 6 occurrences of focus keyword and 1 synonym (7 total)
+        density_warns = [
+            w for w in report["warnings"]
+            if w["code"] in ("FOCUS_KEYWORD_DENSITY_LOW", "FOCUS_KEYWORD_DENSITY_HIGH")
+        ]
+        # 7 / ~38 words = ~18.4% -> HIGH, with 6 primary + 1 synonym in message
+        self.assertEqual(len(density_warns), 1)
+        self.assertEqual(density_warns[0]["code"], "FOCUS_KEYWORD_DENSITY_HIGH")
+        self.assertIn("6 للرئيسية و 1 للمرادفات", density_warns[0]["message"])
+
+
+

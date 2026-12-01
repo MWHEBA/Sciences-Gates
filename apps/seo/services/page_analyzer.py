@@ -18,26 +18,30 @@ from .content_profiles import profile_for
 from .html_parser import SEOHTMLParser
 from .model_checks import ModelAwareChecker
 from .schema_validator import SchemaValidator
-from .scoring import SEOScoringEngine
+from .scoring import SEOScoringEngine, normalize_text
 import re
 
-def normalize_text(text):
-    if not text:
-        return ""
-    text = text.lower().strip()
-    text = re.sub(r'\s+', ' ', text)
-    replacements = {
-        'أ': 'ا',
-        'إ': 'ا',
-        'آ': 'ا',
-        'ة': 'ه',
-        'ى': 'ي',
-    }
-    for src, dest in replacements.items():
-        text = text.replace(src, dest)
-    diacritics = re.compile(r'[\u064b-\u0652]')
-    text = diacritics.sub('', text)
-    return text
+
+def _build_keyword_pattern(norm_kw: str) -> re.Pattern:
+    """Build a regex matching a normalized keyword/synonym with Arabic prefixes and word boundaries."""
+    prefix_boundary = r'(?:(?<=^)|(?<=\s)|(?<=[^\w])|(?<=[وفكلب]))'
+    escaped_kw = re.escape(norm_kw)
+
+    # In Arabic orthography, prefixing 'ل' to a word starting with 'ال' drops the 'ا' (e.g. ل + الدراسات -> للدراسات)
+    if norm_kw.startswith('ال') and len(norm_kw) > 2:
+        escaped_elided = re.escape('لل' + norm_kw[2:])
+        pattern_str = (
+            r'(?:'
+            + prefix_boundary + escaped_kw
+            + r'|'
+            + r'(?:(?<=^)|(?<=\s)|(?<=[^\w])|(?<=[وف]))' + escaped_elided
+            + r')'
+            + r'(?!\w)'
+        )
+    else:
+        pattern_str = prefix_boundary + escaped_kw + r'(?!\w)'
+
+    return re.compile(pattern_str)
 
 
 def sanitize_synonyms(synonyms_raw, focus_keyword="", max_synonyms=5, max_words=7, max_length=255):
@@ -174,7 +178,7 @@ class PageSEOAnalyzer:
                 tag.decompose()
             for tag in node_copy.find_all(attrs={"data-seo-ignore": True}):
                 tag.decompose()
-            clean_text = html_lib.unescape(node_copy.get_text())
+            clean_text = html_lib.unescape(node_copy.get_text(separator=" "))
             norm_clean_text = normalize_text(clean_text)
 
             occupied_spans = []
@@ -184,7 +188,7 @@ class PageSEOAnalyzer:
 
             # 1. Match focus keyword with Arabic prefixes and word boundary suffix
             if norm_focus_kw:
-                kw_pattern = re.compile(r'(?:(?<=^)|(?<=\s)|(?<=[^\w])|(?<=[وفكل]))' + re.escape(norm_focus_kw) + r'(?!\w)')
+                kw_pattern = _build_keyword_pattern(norm_focus_kw)
                 for m in kw_pattern.finditer(norm_clean_text):
                     occupied_spans.append(m.span())
                     keyword_count += 1
@@ -193,7 +197,7 @@ class PageSEOAnalyzer:
             for syn in cleaned_synonyms:
                 norm_syn = normalize_text(syn)
                 syn_count = 0
-                syn_pattern = re.compile(r'(?:(?<=^)|(?<=\s)|(?<=[^\w])|(?<=[وفكل]))' + re.escape(norm_syn) + r'(?!\w)')
+                syn_pattern = _build_keyword_pattern(norm_syn)
                 for m in syn_pattern.finditer(norm_clean_text):
                     start, end = m.span()
                     if not overlaps_any(start, end, occupied_spans):

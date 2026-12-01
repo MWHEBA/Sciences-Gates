@@ -182,7 +182,7 @@ class SEOHTMLParser:
             links.append({"href": href, "text": text})
 
         # Extract text content for word counting
-        raw_text = node_copy.get_text()
+        raw_text = node_copy.get_text(separator=" ")
         clean_text = html.unescape(raw_text)
         # Using punctuation-aware word segmenting (matches unicode alphanumeric)
         words = [w for w in re.findall(r'\w+', clean_text) if w]
