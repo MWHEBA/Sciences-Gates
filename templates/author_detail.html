@@ -19,8 +19,7 @@
   "description": "{{ author.bio|escapejs }}",
   "url": "{{ request.build_absolute_uri }}",
   "sameAs": [
-    "{{ author.linkedin_url }}",
-    "{{ author.university_profile_url }}"
+    "https://scholar.google.com/citations?user=M2S8-PIAAAAJ"
   ],
   "worksFor": {
     "@type": "EducationalOrganization",
@@ -57,16 +56,10 @@
                 <p class="text-gray-700 leading-relaxed mb-6">{{ author.bio }}</p>
                 
                 <div class="flex flex-wrap items-center justify-center md:justify-start gap-4 text-sm">
-                    {% if author.linkedin_url %}
-                        <a href="{{ author.linkedin_url }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 bg-blue-700 text-white px-4 py-2 rounded-lg hover:bg-blue-800 transition-colors">
-                            <span>ملف LinkedIn الرسمي</span>
-                        </a>
-                    {% endif %}
-                    {% if author.university_profile_url %}
-                        <a href="{{ author.university_profile_url }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 bg-gray-800 text-white px-4 py-2 rounded-lg hover:bg-gray-900 transition-colors">
-                            <span>جامعة UKM الماليزية</span>
-                        </a>
-                    {% endif %}
+                    <a href="https://scholar.google.com/citations?user=M2S8-PIAAAAJ" target="_blank" rel="noopener noreferrer" title="الملف الأكاديمي على Google Scholar" class="inline-flex items-center gap-2 bg-primary hover:bg-primary-hover text-white px-4 py-2 rounded-lg transition-colors">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"></path><path d="M6 12v5c3 3 9 3 12 0v-5"></path></svg>
+                        <span>Google Scholar</span>
+                    </a>
                 </div>
             </div>
         </div>
