@@ -27,7 +27,7 @@ class Migration(migrations.Migration):
                 (
                     "name",
                     models.CharField(
-                        default="د. محمد الكيالي",
+                        default="د. محمد كيالي",
                         max_length=200,
                         verbose_name="اسم الكاتب",
                     ),

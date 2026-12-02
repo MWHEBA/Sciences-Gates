@@ -342,7 +342,7 @@ class AuthorProfile(models.Model):
     )
     name = models.CharField(
         max_length=200,
-        default='د. محمد الكيالي',
+        default='د. محمد كيالي',
         verbose_name='اسم الكاتب'
     )
     slug = models.SlugField(

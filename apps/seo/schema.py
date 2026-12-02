@@ -189,7 +189,7 @@ class SchemaGenerator:
         logo_url = _normalize_url(request.build_absolute_uri(static('images/og-default.jpg')) if request else f"{base_url}static/images/og-default.jpg")
 
         author_username = article.author.username if getattr(article, 'author', None) and getattr(article.author, 'username', None) else 'dr-mohammad-kayali'
-        author_name = article.author_display_name if getattr(article, 'author', None) else 'د. محمد الكيالي'
+        author_name = article.author_display_name if getattr(article, 'author', None) else 'د. محمد كيالي'
 
         schema = {
             "@context": "https://schema.org",

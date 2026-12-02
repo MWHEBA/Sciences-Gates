@@ -332,7 +332,7 @@ class AuthorDetailView(DetailView):
             author, _ = AuthorProfile.objects.get_or_create(
                 slug='dr-mohammad-kayali',
                 defaults={
-                    'name': 'د. محمد الكيالي',
+                    'name': 'د. محمد كيالي',
                     'title_credentials': 'دكتوراه في علوم الحاسوب (UKM) - خبير الاستشارات التعليمية في ماليزيا',
                 }
             )

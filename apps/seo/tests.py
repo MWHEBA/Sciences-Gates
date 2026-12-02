@@ -422,7 +422,7 @@ class TestArticleSchemaGenerator:
         
         assert 'author' in schema
         assert schema['author']['@type'] == 'Person'
-        assert 'شركة بوابات العلوم' in schema['author']['name'] or 'الكيالي' in schema['author']['name']
+        assert 'شركة بوابات العلوم' in schema['author']['name'] or 'كيالي' in schema['author']['name']
 
 
 @pytest.mark.django_db

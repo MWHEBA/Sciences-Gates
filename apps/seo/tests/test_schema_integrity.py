@@ -11,7 +11,7 @@ class SchemaIntegrityTests(TestCase):
         self.author_profile, _ = AuthorProfile.objects.get_or_create(
             slug='dr-mohammad-kayali',
             defaults={
-                'name': 'د. محمد الكيالي',
+                'name': 'د. محمد كيالي',
                 'title_credentials': 'دكتوراه في علوم الحاسوب (UKM)',
                 'bio': 'خبير استشارات تعليمية في ماليزيا',
             }
