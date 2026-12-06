@@ -205,6 +205,7 @@ class TestPhase3PerformanceAndCacheSafety:
         # Direct call inside test suite must safely no-op without making network requests
         with patch('urllib.request.urlopen') as mock_urlopen:
             assert send_cloudflare_purge_request(['https://sciencesgates.com/']) is None
+            assert send_cloudflare_purge_request([]) is None
             mock_urlopen.assert_not_called()
 
     def test_draft_create_skips_purge_and_unpublish_to_draft_purges_cache(self):

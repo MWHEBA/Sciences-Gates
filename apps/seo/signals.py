@@ -140,7 +140,7 @@ def _get_cloudflare_credentials():
 
 
 def send_cloudflare_purge_request(urls):
-    """Purge a list of URLs from Cloudflare edge cache."""
+    """Purge Cloudflare edge cache safely with debounce for reliable Arabic URL eviction."""
     if not urls:
         return
     if getattr(settings, 'TESTING', False) or 'pytest' in sys.modules:
@@ -150,6 +150,13 @@ def send_cloudflare_purge_request(urls):
     if not zone_id or not api_key:
         return
 
+    try:
+        from django.core.cache import cache
+        if not cache.add('cf_purge_debounce_lock', '1', timeout=15):
+            return
+    except Exception:
+        pass
+
     headers = {'Content-Type': 'application/json'}
     if email and not str(api_key).startswith('Bearer '):
         headers['X-Auth-Email'] = email
@@ -157,7 +164,9 @@ def send_cloudflare_purge_request(urls):
     else:
         headers['Authorization'] = f"Bearer {str(api_key).replace('Bearer ', '')}"
 
-    payload = json.dumps({'files': list(dict.fromkeys(urls))[:30]}).encode('utf-8')
+    # Free-tier Cloudflare cache keys for UTF-8/percent-encoded Arabic URLs are sensitive to encoding form;
+    # purge_everything with a 15s debounce reliably evicts updated pages, listings, homepage, and sitemap.xml.
+    payload = json.dumps({'purge_everything': True}).encode('utf-8')
     try:
         req = urllib.request.Request(
             f'https://api.cloudflare.com/client/v4/zones/{zone_id}/purge_cache',
