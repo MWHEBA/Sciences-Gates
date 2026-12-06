@@ -1717,12 +1717,6 @@ img#intlPhoneFlag {
   overflow: hidden;
 }
 
-@media (max-width: 768px) {
-  .detail-header-banner {
-    height: 200px;
-  }
-}
-
 .detail-header-main-row {
   display: flex;
   justify-content: space-between;
@@ -2358,12 +2352,40 @@ img#intlPhoneFlag {
 }
 
 @media (max-width: 768px) {
+  .detail-page-container {
+    padding-top: 1rem;
+  }
+
+  .detail-header {
+    margin-bottom: 1.25rem;
+  }
+
   .detail-header-banner {
-    height: 200px;
+    height: auto;
+    min-height: 180px;
+    max-height: 360px;
+  }
+
+  .detail-header-image {
+    height: auto;
+    max-height: 360px;
+    display: block;
+  }
+
+  .detail-header-overlay {
+    display: none;
+  }
+
+  .detail-header-badge {
+    display: none;
   }
 
   .detail-header-content {
-    padding: 1.5rem;
+    margin-top: 0;
+    padding: 1.25rem;
+    background-color: var(--bg-white);
+    backdrop-filter: none;
+    border-radius: 0;
   }
 
   .detail-header-title {
