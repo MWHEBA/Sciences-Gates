@@ -1,7 +1,5 @@
 {% load static %}
 <form method="POST" action="{% url 'leads:submit' %}" data-lead-form="true" data-validate="true" class="space-y-6">
-    {% csrf_token %}
-    
     <!-- Source Page -->
     <input type="hidden" name="source_page" value="{{ source_page|default:request.build_absolute_uri }}">
 
@@ -60,11 +58,6 @@
                     <li class="intl-phone-search-wrap">
                         <input type="text" class="intl-phone-search" id="sidebarIntlPhoneSearch" placeholder="ابحث عن دولة..." autocomplete="off">
                     </li>
-                    {% for iso, name, code, placeholder in phone_countries %}
-                    <li role="option" data-code="{{ code }}" data-flag="{{ iso }}" data-placeholder="{{ placeholder }}">
-                        <img data-src="https://flagcdn.com/w20/{{ iso }}.png" alt="" loading="lazy"> <span class="intl-phone-name">{{ name }}</span> <span class="intl-phone-dial" dir="ltr">{{ code }}</span>
-                    </li>
-                    {% endfor %}
                 </ul>
             </div>
             <input type="tel" name="phone_number" id="sidebar_phone" class="intl-phone-input" placeholder="{{ default_placeholder }}" dir="ltr" required>

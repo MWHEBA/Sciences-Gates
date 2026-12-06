@@ -271,14 +271,20 @@ class TagArticleListView(BreadcrumbMixin, ListView):
     context_object_name = 'articles'
     paginate_by = 20
     
+    def _get_tag(self):
+        """Resolve tag by slug (raw or URL-unquoted) or raise Http404."""
+        if not hasattr(self, '_tag'):
+            self._tag = Tag.get_by_slug_or_404(self.kwargs.get('slug'))
+        return self._tag
+
     def get_queryset(self):
         """
         Return only published articles with the specified tag.
         """
-        tag_slug = self.kwargs.get('slug')
+        tag = self._get_tag()
         return Article.objects.filter(
             publish_status='published',
-            tags__slug=tag_slug
+            tags=tag
         ).select_related(
             'category',
             'author'
@@ -288,34 +294,19 @@ class TagArticleListView(BreadcrumbMixin, ListView):
     
     def get_breadcrumbs(self):
         """Build breadcrumb trail for tag article list page."""
-        tag_slug = self.kwargs.get('slug')
-        try:
-            tag = Tag.objects.get(slug=tag_slug)
-            return (BreadcrumbTrail()
-                .add_section('home')
-                .add_section('articles')
-                .current(f'الوسم: {tag.name}')
-                .build())
-        except Tag.DoesNotExist:
-            return (BreadcrumbTrail()
-                .add_section('home')
-                .add_section('articles')
-                .build())
+        tag = self._get_tag()
+        return (BreadcrumbTrail()
+            .add_section('home')
+            .add_section('articles')
+            .current(f'الوسم: {tag.name}')
+            .build())
     
     def get_context_data(self, **kwargs):
         """Add tag information to context."""
         context = super().get_context_data(**kwargs)
         from django.urls import reverse
         context['clear_url'] = reverse('articles:list')
-        
-        # Get the tag
-        tag_slug = self.kwargs.get('slug')
-        try:
-            tag = Tag.objects.get(slug=tag_slug)
-            context['tag'] = tag
-        except Tag.DoesNotExist:
-            context['tag'] = None
-        
+        context['tag'] = self._get_tag()
         return context
 
 

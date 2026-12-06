@@ -1,14 +1,57 @@
+import json
 import logging
-from django.db.models.signals import post_save, post_delete
+import os
+import sys
+import threading
+import urllib.request
+
+from django.conf import settings
+from django.db import transaction
+from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
 
-from apps.universities.models import University
+from apps.articles.models import Article
 from apps.institutes.models import Institute
 from apps.majors.models import Major
-from apps.articles.models import Article
 from apps.seo.sitemaps import clear_sitemap_cache
+from apps.universities.models import University
 
 logger = logging.getLogger(__name__)
+
+
+def _handle_entity_seo_invalidation(
+    instance, sitemap_type: str, list_path: str, is_delete: bool = False, created: bool = False
+):
+    """Invalidate sitemap cache, ping IndexNow for published items, and purge Cloudflare edge cache."""
+    try:
+        clear_sitemap_cache(sitemap_type=sitemap_type)
+    except Exception as exc:
+        logger.error("SEO Invalidation: Failed to clear %s sitemap cache: %s", sitemap_type, exc)
+
+    if not hasattr(instance, 'get_absolute_url'):
+        return
+
+    is_published = getattr(instance, 'publish_status', None) == 'published'
+    should_ping_indexnow = is_published and not is_delete
+    # Purge edge cache when published, deleted, or updating an existing record (e.g. unpublishing to draft)
+    should_purge_cache = is_published or is_delete or not created
+    if not should_ping_indexnow and not should_purge_cache:
+        return
+
+    try:
+        full_url = f"https://sciencesgates.com{instance.get_absolute_url()}"
+        if should_ping_indexnow:
+            schedule_indexnow_ping(full_url)
+        if should_purge_cache:
+            purge_targets = [
+                full_url,
+                'https://sciencesgates.com/',
+                f'https://sciencesgates.com{list_path}',
+                'https://sciencesgates.com/sitemap.xml',
+            ]
+            schedule_cloudflare_purge(purge_targets)
+    except Exception:
+        pass
 
 
 @receiver(post_save, sender=University)
@@ -16,18 +59,10 @@ logger = logging.getLogger(__name__)
 def university_sitemap_handler(sender, instance, **kwargs):
     if kwargs.get('raw'):
         return
-    try:
-        clear_sitemap_cache(sitemap_type='universities')
-    except Exception as exc:
-        logger.error("SEO Invalidation: Failed to clear university sitemap cache: %s", exc)
-
-    if not kwargs.get('raw'):
-        try:
-            if hasattr(instance, 'get_absolute_url') and getattr(instance, 'publish_status', None) == 'published':
-                full_url = f"https://sciencesgates.com{instance.get_absolute_url()}"
-                schedule_indexnow_ping(full_url)
-        except Exception:
-            pass
+    is_delete = kwargs.get('signal') == post_delete
+    _handle_entity_seo_invalidation(
+        instance, 'universities', '/universities/', is_delete=is_delete, created=kwargs.get('created', False)
+    )
 
 
 @receiver(post_save, sender=Institute)
@@ -35,18 +70,10 @@ def university_sitemap_handler(sender, instance, **kwargs):
 def institute_sitemap_handler(sender, instance, **kwargs):
     if kwargs.get('raw'):
         return
-    try:
-        clear_sitemap_cache(sitemap_type='institutes')
-    except Exception as exc:
-        logger.error("SEO Invalidation: Failed to clear institute sitemap cache: %s", exc)
-
-    if not kwargs.get('raw'):
-        try:
-            if hasattr(instance, 'get_absolute_url') and getattr(instance, 'publish_status', None) == 'published':
-                full_url = f"https://sciencesgates.com{instance.get_absolute_url()}"
-                schedule_indexnow_ping(full_url)
-        except Exception:
-            pass
+    is_delete = kwargs.get('signal') == post_delete
+    _handle_entity_seo_invalidation(
+        instance, 'institutes', '/institutes/', is_delete=is_delete, created=kwargs.get('created', False)
+    )
 
 
 @receiver(post_save, sender=Major)
@@ -54,18 +81,10 @@ def institute_sitemap_handler(sender, instance, **kwargs):
 def major_sitemap_handler(sender, instance, **kwargs):
     if kwargs.get('raw'):
         return
-    try:
-        clear_sitemap_cache(sitemap_type='majors')
-    except Exception as exc:
-        logger.error("SEO Invalidation: Failed to clear major sitemap cache: %s", exc)
-
-    if not kwargs.get('raw'):
-        try:
-            if hasattr(instance, 'get_absolute_url') and getattr(instance, 'publish_status', None) == 'published':
-                full_url = f"https://sciencesgates.com{instance.get_absolute_url()}"
-                schedule_indexnow_ping(full_url)
-        except Exception:
-            pass
+    is_delete = kwargs.get('signal') == post_delete
+    _handle_entity_seo_invalidation(
+        instance, 'majors', '/majors/', is_delete=is_delete, created=kwargs.get('created', False)
+    )
 
 
 @receiver(post_save, sender=Article)
@@ -73,25 +92,10 @@ def major_sitemap_handler(sender, instance, **kwargs):
 def article_sitemap_handler(sender, instance, **kwargs):
     if kwargs.get('raw'):
         return
-    try:
-        clear_sitemap_cache(sitemap_type='articles')
-    except Exception as exc:
-        logger.error("SEO Invalidation: Failed to clear article sitemap cache: %s", exc)
-
-    if kwargs.get('created') or not kwargs.get('raw'):
-        try:
-            if hasattr(instance, 'get_absolute_url'):
-                full_url = f"https://sciencesgates.com{instance.get_absolute_url()}"
-                schedule_indexnow_ping(full_url)
-        except Exception:
-            pass
-
-
-import threading
-import urllib.request
-import json
-from django.db import transaction
-from django.conf import settings
+    is_delete = kwargs.get('signal') == post_delete
+    _handle_entity_seo_invalidation(
+        instance, 'articles', '/articles/', is_delete=is_delete, created=kwargs.get('created', False)
+    )
 
 
 def send_indexnow_request(url):
@@ -119,5 +123,61 @@ def send_indexnow_request(url):
 def schedule_indexnow_ping(url):
     def dispatch():
         threading.Thread(target=send_indexnow_request, args=[url], daemon=True).start()
+    transaction.on_commit(dispatch)
+
+
+def _get_cloudflare_credentials():
+    """Read Cloudflare zone and auth credentials without failing if decouple is unavailable."""
+    try:
+        from decouple import config as env_config
+    except ImportError:
+        env_config = lambda k, default='': os.environ.get(k, default)
+
+    zone_id = getattr(settings, 'CLOUDFLARE_ZONE_ID', '') or env_config('CLOUDFLARE_ZONE_ID', default='')
+    api_key = getattr(settings, 'CLOUDFLARE_API_KEY', '') or env_config('CLOUDFLARE_API_KEY', default='')
+    email = getattr(settings, 'CLOUDFLARE_EMAIL', '') or env_config('CLOUDFLARE_EMAIL', default='')
+    return zone_id, api_key, email
+
+
+def send_cloudflare_purge_request(urls):
+    """Purge a list of URLs from Cloudflare edge cache."""
+    if not urls:
+        return
+    if getattr(settings, 'TESTING', False) or 'pytest' in sys.modules:
+        return
+
+    zone_id, api_key, email = _get_cloudflare_credentials()
+    if not zone_id or not api_key:
+        return
+
+    headers = {'Content-Type': 'application/json'}
+    if email and not str(api_key).startswith('Bearer '):
+        headers['X-Auth-Email'] = email
+        headers['X-Auth-Key'] = api_key
+    else:
+        headers['Authorization'] = f"Bearer {str(api_key).replace('Bearer ', '')}"
+
+    payload = json.dumps({'files': list(dict.fromkeys(urls))[:30]}).encode('utf-8')
+    try:
+        req = urllib.request.Request(
+            f'https://api.cloudflare.com/client/v4/zones/{zone_id}/purge_cache',
+            data=payload,
+            headers=headers,
+            method='POST',
+        )
+        with urllib.request.urlopen(req, timeout=3.0):
+            pass
+    except Exception as exc:
+        logger.warning("Cloudflare cache purge failed for %s: %s", urls, exc)
+
+
+def schedule_cloudflare_purge(urls):
+    """Schedule a non-blocking Cloudflare URL cache purge after DB commit."""
+    if not urls or getattr(settings, 'TESTING', False) or 'pytest' in sys.modules:
+        return
+
+    def dispatch():
+        threading.Thread(target=send_cloudflare_purge_request, args=[list(urls)], daemon=True).start()
+
     transaction.on_commit(dispatch)
 

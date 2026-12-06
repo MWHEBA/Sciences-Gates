@@ -274,11 +274,6 @@
                                     <li class="intl-phone-search-wrap">
                                         <input type="text" class="intl-phone-search" id="intlPhoneSearch" placeholder="ابحث عن دولة..." autocomplete="off">
                                     </li>
-                                    {% for iso, name, code, placeholder in phone_countries %}
-                                    <li role="option" data-code="{{ code }}" data-flag="{{ iso }}" data-placeholder="{{ placeholder }}">
-                                        <img data-src="https://flagcdn.com/w20/{{ iso }}.png" alt="" loading="lazy"> <span class="intl-phone-name">{{ name }}</span> <span class="intl-phone-dial" dir="ltr">{{ code }}</span>
-                                    </li>
-                                    {% endfor %}
                                 </ul>
                             </div>
                             <input type="tel" name="phone_number" id="id_phone" class="intl-phone-input" placeholder="{{ default_placeholder }}" dir="ltr" required>

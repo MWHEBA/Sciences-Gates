@@ -184,7 +184,7 @@ class SecurityHeadersMiddleware:
             "font-src 'self' fonts.gstatic.com cdnjs.cloudflare.com cdn.jsdelivr.net data:; "
             "img-src 'self' data: https:; "
             "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://challenges.cloudflare.com; "
-            "connect-src 'self' www.google-analytics.com https://get.geojs.io https://ipapi.co https://challenges.cloudflare.com; "
+            "connect-src 'self' www.google-analytics.com https://challenges.cloudflare.com; "
             "object-src 'none'; "
             "base-uri 'self'; "
             "form-action 'self'; "
@@ -214,26 +214,44 @@ class SecurityHeadersMiddleware:
         if media_prefix and request.path.startswith(media_prefix):
             response['X-Robots-Tag'] = 'noindex'
 
-        # 5. Prevent caching for administrative and dashboard pages
+        # 5. Cache-Control safety: never publicly cache admin, authenticated, session, or CSRF-bearing responses
         dashboard_prefix = f"/{getattr(settings, 'DASHBOARD_URL', 'sg/').strip('/')}"
         admin_prefix = f"/{getattr(settings, 'ADMIN_URL', 'mw-admin/').strip('/')}"
+        session_cookie_name = getattr(settings, 'SESSION_COOKIE_NAME', 'sessionid')
         path = request.path or ''
-        if path.startswith(dashboard_prefix) or path.startswith(admin_prefix):
+        private_prefixes = (dashboard_prefix, admin_prefix, '/leads/', '/search/', '/contact/')
+        is_private_path = any(path == p.rstrip('/') or path.startswith(p.rstrip('/') + '/') for p in private_prefixes)
+        is_authenticated = bool(getattr(getattr(request, 'user', None), 'is_authenticated', False))
+        has_session_cookie = session_cookie_name in getattr(request, 'COOKIES', {})
+
+        if is_private_path or is_authenticated or has_session_cookie:
             response['Cache-Control'] = 'private, no-cache, no-store, must-revalidate, max-age=0'
             response['Pragma'] = 'no-cache'
             response['Expires'] = '0'
         elif 'text/html' in response.get('Content-Type', '') and 'Cache-Control' not in response:
-            # Prevent browsers and proxies from caching stale HTML referencing superseded static hashes
             carries_csrf_token = (
                 not getattr(response, 'streaming', False)
                 and getattr(response, 'is_rendered', True)
                 and b'csrfmiddlewaretoken' in (getattr(response, 'content', b'') or b'')
             )
-            if carries_csrf_token:
-                # Pages with a CSRF token are per-visitor: shared caches (Cloudflare) must not store them
+            sets_cookie = bool(getattr(response, 'cookies', None))
+            is_cacheable_status = getattr(response, 'status_code', 200) == 200
+            is_safe_method = getattr(request, 'method', 'GET') in ('GET', 'HEAD')
+
+            if carries_csrf_token or sets_cookie or not is_cacheable_status or not is_safe_method:
+                # Never allow shared CDN caching on per-visitor CSRF/cookie/non-200 HTML
                 response['Cache-Control'] = 'private, max-age=0, must-revalidate'
             else:
-                response['Cache-Control'] = 'public, max-age=0, must-revalidate'
+                response['Cache-Control'] = 'public, max-age=60, s-maxage=3600, stale-while-revalidate=86400'
+                # Remove Vary: Cookie injected by SessionMiddleware checks (e.g. user.is_authenticated in header)
+                # when response is anonymous, cookie-free, and safe for shared edge caching.
+                vary_header = response.get('Vary', '')
+                if vary_header:
+                    vary_tokens = [v.strip() for v in vary_header.split(',') if v.strip() and v.strip().lower() != 'cookie']
+                    if vary_tokens:
+                        response['Vary'] = ', '.join(vary_tokens)
+                    else:
+                        del response['Vary']
 
         return response
 

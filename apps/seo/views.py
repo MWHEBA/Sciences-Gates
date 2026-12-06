@@ -55,7 +55,21 @@ Disallow: /*?*sort=
 Disallow: /*?*filter=
 
 # Allowed AI Search & Real-time Discovery Bots
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /{admin_url}/
+Disallow: /{dashboard_url}/
+Disallow: /api/
+Disallow: /*.json$
+
 User-agent: ChatGPT-User
+Allow: /
+Disallow: /{admin_url}/
+Disallow: /{dashboard_url}/
+Disallow: /api/
+Disallow: /*.json$
+
+User-agent: GPTBot
 Allow: /
 Disallow: /{admin_url}/
 Disallow: /{dashboard_url}/
@@ -83,10 +97,7 @@ Disallow: /{dashboard_url}/
 Disallow: /api/
 Disallow: /*.json$
 
-# Blocked Uncredited Offline Scraping & Training Crawlers
-User-agent: GPTBot
-Disallow: /
-
+# Blocked Uncredited Offline Scraping Crawlers
 User-agent: CCBot
 Disallow: /
 

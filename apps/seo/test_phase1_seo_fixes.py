@@ -11,14 +11,16 @@ class TechnicalSEORegressionTests(TestCase):
         self.assertEqual(response.status_code, 200)
         content = response.content.decode('utf-8')
 
-        # Allowed discovery bots
+        # Allowed AI search and retrieval bots
+        self.assertIn("User-agent: OAI-SearchBot\nAllow: /", content)
         self.assertIn("User-agent: ChatGPT-User\nAllow: /", content)
+        self.assertIn("User-agent: GPTBot\nAllow: /", content)
         self.assertIn("User-agent: ClaudeBot\nAllow: /", content)
         self.assertIn("User-agent: Google-Extended\nAllow: /", content)
         self.assertIn("User-agent: PerplexityBot\nAllow: /", content)
 
         # Blocked scrapers
-        self.assertIn("User-agent: GPTBot\nDisallow: /", content)
+        self.assertNotIn("User-agent: GPTBot\nDisallow: /", content)
         self.assertIn("User-agent: CCBot\nDisallow: /", content)
         self.assertIn("User-agent: Bytespider\nDisallow: /", content)
 

@@ -268,36 +268,108 @@ class VisaTrackingView(FormView):
 
 class LegacyUrlDetailView(View):
     """
-    Fallback view for handling legacy (old style) URLs: /<slug>/.
-    Dynamically routes to University, Institute, Major, or Article detail views.
+    Fallback view for handling legacy (old style) URLs: /<slug>/ or /<slug>.
+    Dynamically routes to University, Institute, Major, Article, or active Redirects
+    in a single 301 hop.
+    """
+    _TOP_LEVEL_SECTIONS = frozenset({
+        'universities', 'institutes', 'majors', 'articles', 'leads', 'search',
+        'about-us', 'contact', 'faq', 'faqs', 'visa-tracking', 'privacy', 'terms',
+    })
+
+    @staticmethod
+    def _follow_active_redirects(target_url, redirect_model):
+        """Resolve chained active Redirect rules in up to 3 hops without loops."""
+        import urllib.parse
+        norm = lambda p: urllib.parse.unquote((p or '').strip()).rstrip('/')
+        active_map = {
+            norm(old_u): new_u
+            for old_u, new_u in redirect_model.objects.filter(is_active=True).values_list('old_url', 'new_url')
+            if old_u and new_u
+        }
+        curr = target_url
+        seen = set()
+        for _ in range(3):
+            key = norm(curr)
+            if key in seen or key not in active_map:
+                break
+            seen.add(key)
+            curr = active_map[key]
+        return curr
+
+    def dispatch(self, request, *args, **kwargs):
+        import urllib.parse
+        from django.conf import settings
+        from apps.redirects.models import Redirect
+
+        raw_slug = kwargs.get('slug') or ''
+        # Preserve single-hop trailing-slash redirect for top-level section roots
+        if not request.path.endswith('/'):
+            if raw_slug == 'faqs':
+                return redirect('/faq/', permanent=True)
+            protected = set(self._TOP_LEVEL_SECTIONS) | {
+                getattr(settings, 'ADMIN_URL', 'mw-admin/').strip('/'),
+                getattr(settings, 'DASHBOARD_URL', 'sg/').strip('/'),
+            }
+            if raw_slug in protected:
+                qs = f"?{request.META['QUERY_STRING']}" if request.META.get('QUERY_STRING') else ''
+                return redirect(f'/{raw_slug}/{qs}', permanent=True)
+
+        unquoted_slug = urllib.parse.unquote(raw_slug)
+        slug_candidates = list(dict.fromkeys([raw_slug, unquoted_slug]))
+
+        for model in (University, Institute, Major, Article):
+            obj = model.objects.filter(
+                slug__in=slug_candidates,
+                publish_status=PublishStatus.PUBLISHED,
+            ).first()
+            if obj:
+                final_url = self._follow_active_redirects(obj.get_absolute_url(), Redirect)
+                return redirect(final_url, permanent=True)
+
+        # Fallback to active Redirect rules (handles encoded/unquoted root variants)
+        final_fallback = self._follow_active_redirects(f'/{unquoted_slug}/', Redirect)
+        if final_fallback != f'/{unquoted_slug}/':
+            return redirect(final_fallback, permanent=True)
+
+        raise Http404("الصفحة غير موجودة")
+
+
+class LegacyCategoryRedirectView(View):
+    """
+    Handle legacy WordPress /category/<slug>/ URLs:
+    301-redirect to matching article Category or MajorCategory, else return 410 Gone.
     """
     def dispatch(self, request, *args, **kwargs):
         import urllib.parse
+        from django.http import HttpResponseGone
+        from django.urls import reverse
+        from apps.articles.models import Category
+        from apps.majors.models import MajorCategory
+
         raw_slug = kwargs.get('slug') or ''
         unquoted_slug = urllib.parse.unquote(raw_slug)
         slug_candidates = list(dict.fromkeys([raw_slug, unquoted_slug]))
-        
-        # Check University
-        university = University.objects.filter(slug__in=slug_candidates).first()
-        if university:
-            return redirect(university.get_absolute_url(), permanent=True)
-                
-        # Check Institute
-        institute = Institute.objects.filter(slug__in=slug_candidates).first()
-        if institute:
-            return redirect(institute.get_absolute_url(), permanent=True)
-                
-        # Check Major
-        major = Major.objects.filter(slug__in=slug_candidates).first()
-        if major:
-            return redirect(major.get_absolute_url(), permanent=True)
-                
-        # Check Article
-        article = Article.objects.filter(slug__in=slug_candidates).first()
-        if article:
-            return redirect(article.get_absolute_url(), permanent=True)
-                
-        raise Http404("الصفحة غير موجودة")
+
+        art_cat = Category.objects.filter(slug__in=slug_candidates).first()
+        if art_cat:
+            return redirect(reverse('articles:category', kwargs={'slug': art_cat.slug}), permanent=True)
+
+        major_cat = MajorCategory.objects.filter(slug__in=slug_candidates).first()
+        if major_cat:
+            return redirect(major_cat.get_absolute_url(), permanent=True)
+
+        return HttpResponseGone("التصنيف غير موجود")
+
+
+class LegacyTagGoneView(View):
+    """
+    Return 410 Gone for legacy WordPress /tag/<slug>/ URLs so search engines
+    purge dead WordPress tag archives rapidly.
+    """
+    def dispatch(self, request, *args, **kwargs):
+        from django.http import HttpResponseGone
+        return HttpResponseGone("تمت إزالة أرشيف الوسوم القديم")
 
 
 def csrf_failure(request, reason=""):

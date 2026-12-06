@@ -76,10 +76,21 @@ class Redirect(TimestampedModel):
         super().save(*args, **kwargs)
         from django.core.cache import cache
         cache.delete('active_redirects_dict')
+        if not update_fields or set(update_fields) != {'hit_count'}:
+            try:
+                from apps.seo.sitemaps import clear_sitemap_cache
+                clear_sitemap_cache()
+            except Exception:
+                pass
 
     def delete(self, *args, **kwargs):
         from django.core.cache import cache
         cache.delete('active_redirects_dict')
+        try:
+            from apps.seo.sitemaps import clear_sitemap_cache
+            clear_sitemap_cache()
+        except Exception:
+            pass
         return super().delete(*args, **kwargs)
 
     @property

@@ -76,8 +76,7 @@ def site_settings_context(request):
 
 def phone_countries_context(request):
     """
-    Add phone country codes to templates that need the lead form.
-    إضافة أكواد الدول للقوالب التي تحتاج فورم التواصل مع اكتشاف دولة الزائر من الـ Proxy Headers
+    Add phone country defaults to public templates while keeping anonymous GET HTML cache-safe.
     """
     # Only load for public pages (not dashboard)
     dashboard_segment = f"/{settings.DASHBOARD_URL.strip('/')}"
@@ -85,22 +84,24 @@ def phone_countries_context(request):
     if is_dashboard:
         return {}
 
-    # Try detecting user's country from proxy headers (Cloudflare, Vercel, GeoIP)
-    detected_iso = None
-    for header in ('HTTP_CF_IPCOUNTRY', 'HTTP_X_VERCEL_IP_COUNTRY', 'GEOIP_COUNTRY_CODE', 'HTTP_X_COUNTRY_CODE'):
-        val = request.META.get(header)
-        if val and val.lower() != 'xx' and len(val) == 2:
-            detected_iso = val.lower()
-            break
+    session_cookie_name = getattr(settings, 'SESSION_COOKIE_NAME', 'sessionid')
+    has_session_cookie = session_cookie_name in getattr(request, 'COOKIES', {})
 
-    default_country, default_code, default_placeholder = get_country_info(detected_iso)
-    
-    # R1 / Phase 2: Pop modal reopen state if previous submission failed validation
+    # Only bake proxy GeoIP or pop session modal state when visitor already holds a session
+    detected_iso = None
     reg_modal_reopen = False
     reg_modal_data = {}
-    if hasattr(request, 'session'):
-        reg_modal_reopen = request.session.pop('reg_modal_reopen', False)
-        reg_modal_data = request.session.pop('reg_modal_data', {})
+    if has_session_cookie:
+        for header in ('HTTP_CF_IPCOUNTRY', 'HTTP_X_VERCEL_IP_COUNTRY', 'GEOIP_COUNTRY_CODE', 'HTTP_X_COUNTRY_CODE'):
+            val = request.META.get(header)
+            if val and val.lower() != 'xx' and len(val) == 2:
+                detected_iso = val.lower()
+                break
+        if hasattr(request, 'session'):
+            reg_modal_reopen = request.session.pop('reg_modal_reopen', False)
+            reg_modal_data = request.session.pop('reg_modal_data', {})
+
+    default_country, default_code, default_placeholder = get_country_info(detected_iso)
 
     return {
         'phone_countries': ALL_COUNTRIES,

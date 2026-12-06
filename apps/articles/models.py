@@ -82,6 +82,18 @@ class Tag(models.Model):
         """Return the absolute URL for this tag."""
         return reverse('articles:tag', kwargs={'slug': self.slug})
 
+    @classmethod
+    def get_by_slug_or_404(cls, slug):
+        """Resolve a Tag by raw or URL-unquoted slug, raising Http404 if absent."""
+        import urllib.parse
+        from django.http import Http404
+        raw = slug or ''
+        candidates = list(dict.fromkeys([raw, urllib.parse.unquote(raw)]))
+        tag = cls.objects.filter(slug__in=candidates).first()
+        if tag is None:
+            raise Http404("الوسم غير موجود")
+        return tag
+
 
 class Article(TimestampedModel, PublishableModel, SEOMixin):
     """Article/News content model."""

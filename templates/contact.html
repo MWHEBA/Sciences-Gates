@@ -74,7 +74,7 @@
                     <span>Sciences Gates Sdn. Bhd. (<span dir="ltr" style="unicode-bidi: plaintext;">SSM: 1309248-P</span>)</span>
                 </div>
 
-                <h1 class="contact-header-title">معلومات التواصل المباشرة</h1>
+                <h2 class="contact-header-title">معلومات التواصل المباشرة</h2>
                 <p class="contact-header-desc">
                     يسعد فريق المستشارين الأكاديميين في شركة بوابات العلوم استقبال استفساراتكم والرد على كافة تساؤلاتكم المتعلقة بالدراسة وشروط القبول في الجامعات والمعاهد الماليزية.
                 </p>
@@ -220,13 +220,6 @@
                                         <li class="intl-phone-search-wrap">
                                             <input type="text" class="intl-phone-search" id="intlPhoneSearch" placeholder="ابحث عن دولة..." autocomplete="off">
                                         </li>
-                                        {% for iso, name, code, placeholder in phone_countries %}
-                                        <li role="option" data-code="{{ code }}" data-flag="{{ iso }}" data-placeholder="{{ placeholder }}">
-                                            <img data-src="https://flagcdn.com/w20/{{ iso }}.png" alt="" loading="lazy">
-                                            <span class="intl-phone-name">{{ name }}</span>
-                                            <span class="intl-phone-dial" dir="ltr">{{ code }}</span>
-                                        </li>
-                                        {% endfor %}
                                     </ul>
                                 </div>
                                 <input 

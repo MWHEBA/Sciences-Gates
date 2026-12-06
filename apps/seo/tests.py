@@ -330,7 +330,7 @@ class TestArticleSchemaGenerator:
         schema = SchemaGenerator.generate_article_schema(article, self.request)
         
         assert schema['@context'] == 'https://schema.org'
-        assert schema['@type'] == 'NewsArticle'
+        assert schema['@type'] == 'Article'
         assert schema['headline'] == article.get_full_title()
         assert schema['description'] == 'وصف SEO'
         assert schema['inLanguage'] == 'ar'

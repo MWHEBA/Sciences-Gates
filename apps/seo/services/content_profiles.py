@@ -16,7 +16,7 @@ class BaseSEOProfile:
 class ArticleSEOProfile(BaseSEOProfile):
     min_word_count: int = 500
     min_internal_links: int = 2
-    expected_schemas: tuple[str, ...] = ("NewsArticle",)
+    expected_schemas: tuple[str, ...] = ("Article",)
     section_checks: list[dict[str, Any]] = field(default_factory=lambda: [
         {"key": "content", "label": "محتوى المقالة", "field_names": ["content"], "min_chars": 300},
     ])

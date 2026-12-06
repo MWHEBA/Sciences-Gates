@@ -37,6 +37,58 @@
         'Asia/Manila': 'ph'
     };
 
+    function getCountriesList() {
+        return Array.isArray(window.SG_PHONE_COUNTRIES) ? window.SG_PHONE_COUNTRIES : [];
+    }
+
+    function ensureDropdownPopulated(dropdown) {
+        if (!dropdown || dropdown.dataset.populated === '1') return;
+        if (dropdown.querySelector('li[role="option"]')) {
+            dropdown.dataset.populated = '1';
+            return;
+        }
+        var countries = getCountriesList();
+        if (!countries.length) return;
+        dropdown.dataset.populated = '1';
+        var frag = document.createDocumentFragment();
+        for (var i = 0; i < countries.length; i++) {
+            var entry = countries[i];
+            var iso = entry[0];
+            var name = entry[1];
+            var code = entry[2];
+            var placeholder = entry[3];
+            var li = document.createElement('li');
+            li.setAttribute('role', 'option');
+            li.setAttribute('data-code', code);
+            li.setAttribute('data-flag', iso);
+            li.setAttribute('data-placeholder', placeholder);
+
+            var img = document.createElement('img');
+            img.src = 'https://flagcdn.com/w20/' + iso + '.png';
+            img.alt = '';
+            img.width = 20;
+            img.height = 15;
+            img.loading = 'lazy';
+
+            var nameSpan = document.createElement('span');
+            nameSpan.className = 'intl-phone-name';
+            nameSpan.textContent = name;
+
+            var dialSpan = document.createElement('span');
+            dialSpan.className = 'intl-phone-dial';
+            dialSpan.setAttribute('dir', 'ltr');
+            dialSpan.textContent = code;
+
+            li.appendChild(img);
+            li.appendChild(document.createTextNode(' '));
+            li.appendChild(nameSpan);
+            li.appendChild(document.createTextNode(' '));
+            li.appendChild(dialSpan);
+            frag.appendChild(li);
+        }
+        dropdown.appendChild(frag);
+    }
+
     function selectCountryByIso(wrapper, isoCode) {
         if (!wrapper || !isoCode) return false;
         var dropdown = wrapper.querySelector('.intl-phone-dropdown');
@@ -50,12 +102,26 @@
         if (!dropdown || !flagImg || !codeSpan || !phoneInput) return false;
 
         var targetIso = isoCode.toLowerCase();
-        var opt = dropdown.querySelector('li[role="option"][data-flag="' + targetIso + '"]');
-        if (!opt) return false;
+        var code = null;
+        var flag = null;
+        var placeholder = null;
 
-        var code = opt.getAttribute('data-code');
-        var flag = opt.getAttribute('data-flag');
-        var placeholder = opt.getAttribute('data-placeholder');
+        var countries = getCountriesList();
+        for (var i = 0; i < countries.length; i++) {
+            if (countries[i][0] === targetIso) {
+                flag = countries[i][0];
+                code = countries[i][2];
+                placeholder = countries[i][3];
+                break;
+            }
+        }
+        if (!code) {
+            var opt = dropdown.querySelector('li[role="option"][data-flag="' + targetIso + '"]');
+            if (!opt) return false;
+            code = opt.getAttribute('data-code');
+            flag = opt.getAttribute('data-flag');
+            placeholder = opt.getAttribute('data-placeholder');
+        }
 
         codeSpan.textContent = code;
         flagImg.src = 'https://flagcdn.com/w20/' + flag + '.png';
@@ -93,35 +159,6 @@
         });
     }
 
-    function fetchIpCountry(callback) {
-        var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        var timeoutId = controller ? setTimeout(function() { controller.abort(); }, 2500) : null;
-
-        fetch('https://get.geojs.io/v1/ip/country.json', { signal: controller ? controller.signal : undefined })
-            .then(function(res) { return res.json(); })
-            .then(function(data) {
-                if (timeoutId) clearTimeout(timeoutId);
-                if (data && data.country) {
-                    callback(data.country.toLowerCase());
-                } else {
-                    callback(null);
-                }
-            })
-            .catch(function() {
-                if (timeoutId) clearTimeout(timeoutId);
-                fetch('https://ipapi.co/json/')
-                    .then(function(res) { return res.json(); })
-                    .then(function(data) {
-                        if (data && data.country_code) {
-                            callback(data.country_code.toLowerCase());
-                        } else {
-                            callback(null);
-                        }
-                    })
-                    .catch(function() { callback(null); });
-            });
-    }
-
     function autoDetectAndSetCountry(wrappers) {
         if (!wrappers || !wrappers.length) return;
 
@@ -137,17 +174,11 @@
 
         var localDetected = detectBrowserCountry();
         if (localDetected) {
+            try {
+                sessionStorage.setItem('user_detected_country', localDetected);
+            } catch(e) {}
             applyCountryToWrappers(wrappers, localDetected);
         }
-
-        fetchIpCountry(function(ipCountry) {
-            if (ipCountry) {
-                try {
-                    sessionStorage.setItem('user_detected_country', ipCountry);
-                } catch(e) {}
-                applyCountryToWrappers(wrappers, ipCountry);
-            }
-        });
     }
 
     // Initialize all phone inputs on DOMContentLoaded
@@ -179,10 +210,13 @@
             });
             
             var isOpen = dropdown.classList.contains('intl-phone-dropdown--open');
+            if (!isOpen) {
+                ensureDropdownPopulated(dropdown);
+            }
             dropdown.classList.toggle('intl-phone-dropdown--open');
             btn.setAttribute('aria-expanded', !isOpen);
             
-            // Lazy load flags on first open
+            // Lazy load flags on first open if pre-rendered options exist
             if (!isOpen && !dropdown.dataset.loaded) {
                 dropdown.querySelectorAll('img[data-src]').forEach(function(img) {
                     img.src = img.dataset.src;
@@ -243,34 +277,47 @@
         if (combined && combined.value) {
             var combinedVal = combined.value.trim();
             if (combinedVal) {
-                var options = Array.from(dropdown.querySelectorAll('li[role="option"]'));
-                // Sort by dial code length descending
-                options.sort(function(a, b) {
-                    return b.getAttribute('data-code').length - a.getAttribute('data-code').length;
+                var countries = getCountriesList().slice();
+                countries.sort(function(a, b) {
+                    return b[2].length - a[2].length;
                 });
-                
-                var matchedOpt = null;
-                for (var i = 0; i < options.length; i++) {
-                    var code = options[i].getAttribute('data-code');
-                    if (combinedVal.indexOf(code) === 0) {
-                        matchedOpt = options[i];
+
+                var matched = null;
+                for (var i = 0; i < countries.length; i++) {
+                    if (combinedVal.indexOf(countries[i][2]) === 0) {
+                        matched = {
+                            code: countries[i][2],
+                            flag: countries[i][0],
+                            placeholder: countries[i][3]
+                        };
                         break;
                     }
                 }
-                
-                if (matchedOpt) {
+                if (!matched) {
+                    var options = Array.from(dropdown.querySelectorAll('li[role="option"]'));
+                    options.sort(function(a, b) {
+                        return b.getAttribute('data-code').length - a.getAttribute('data-code').length;
+                    });
+                    for (var j = 0; j < options.length; j++) {
+                        var c = options[j].getAttribute('data-code');
+                        if (combinedVal.indexOf(c) === 0) {
+                            matched = {
+                                code: c,
+                                flag: options[j].getAttribute('data-flag'),
+                                placeholder: options[j].getAttribute('data-placeholder')
+                            };
+                            break;
+                        }
+                    }
+                }
+
+                if (matched) {
                     wrapper.dataset.userSelected = 'true';
-                    var code = matchedOpt.getAttribute('data-code');
-                    var flag = matchedOpt.getAttribute('data-flag');
-                    var placeholder = matchedOpt.getAttribute('data-placeholder');
-                    
-                    codeSpan.textContent = code;
-                    flagImg.src = 'https://flagcdn.com/w20/' + flag + '.png';
-                    if (hiddenCode) hiddenCode.value = code;
-                    if (placeholder) phoneInput.placeholder = placeholder;
-                    
-                    // Set the visible input to the rest of the phone number
-                    phoneInput.value = combinedVal.substring(code.length);
+                    codeSpan.textContent = matched.code;
+                    flagImg.src = 'https://flagcdn.com/w20/' + matched.flag + '.png';
+                    if (hiddenCode) hiddenCode.value = matched.code;
+                    if (matched.placeholder) phoneInput.placeholder = matched.placeholder;
+                    phoneInput.value = combinedVal.substring(matched.code.length);
                 }
             }
         }

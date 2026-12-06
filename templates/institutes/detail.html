@@ -470,9 +470,9 @@
                 </div>
                 <div style="display: flex; flex-wrap: wrap; gap: 8px;">
                     {% for tag in institute.tags.all %}
-                    <a href="{% url 'institutes:tag' tag.slug %}" class="bg-surface-2 border border-border px-3 py-1.5 rounded-lg text-text-secondary text-xs hover:border-secondary hover:text-secondary transition-all no-underline" title="عرض معاهد بوسم {{ tag.name }}">
+                    <span class="bg-surface-2 border border-border px-3 py-1.5 rounded-lg text-text-secondary text-xs">
                         #{{ tag.name }}
-                    </a>
+                    </span>
                     {% endfor %}
                 </div>
             </section>

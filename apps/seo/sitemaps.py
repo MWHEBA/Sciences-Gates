@@ -66,6 +66,35 @@ class BaseSitemap(Sitemap):
     changefreq = 'weekly'
     priority = 0.8
     protocol = 'https'
+
+    @staticmethod
+    def _normalize_path(path):
+        import urllib.parse
+        return urllib.parse.unquote((path or '').strip()).rstrip('/')
+
+    @classmethod
+    def _get_active_redirect_paths(cls):
+        """Return normalized unquoted paths for all active Redirect rules."""
+        try:
+            from apps.redirects.models import Redirect
+            return {
+                cls._normalize_path(old_url)
+                for old_url in Redirect.objects.filter(is_active=True).values_list('old_url', flat=True)
+                if old_url
+            }
+        except Exception:
+            return set()
+
+    @classmethod
+    def _filter_redirected_items(cls, queryset):
+        """Exclude items whose canonical URL is overridden by an active 301 Redirect."""
+        redirected_paths = cls._get_active_redirect_paths()
+        if not redirected_paths:
+            return queryset
+        return [
+            item for item in queryset
+            if cls._normalize_path(item.get_absolute_url()) not in redirected_paths
+        ]
     
     def get_urls(self, page=1, site=None, protocol=None):
         from django.core.cache import cache
@@ -99,10 +128,11 @@ class UniversitySitemap(BaseSitemap):
     changefreq = 'monthly'
     
     def items(self):
-        return University.objects.filter(
+        qs = University.objects.filter(
             publish_status='published',
             sitemap_include=True
         ).order_by('-updated_at')
+        return self._filter_redirected_items(qs)
     
     def location(self, item):
         return item.get_absolute_url()
@@ -117,10 +147,11 @@ class InstituteSitemap(BaseSitemap):
     changefreq = 'monthly'
     
     def items(self):
-        return Institute.objects.filter(
+        qs = Institute.objects.filter(
             publish_status='published',
             sitemap_include=True
         ).order_by('-updated_at')
+        return self._filter_redirected_items(qs)
     
     def location(self, item):
         return item.get_absolute_url()
@@ -135,10 +166,11 @@ class MajorSitemap(BaseSitemap):
     changefreq = 'monthly'
     
     def items(self):
-        return Major.objects.filter(
+        qs = Major.objects.filter(
             publish_status='published',
             sitemap_include=True
         ).order_by('-updated_at')
+        return self._filter_redirected_items(qs)
     
     def location(self, item):
         return item.get_absolute_url()
@@ -153,10 +185,11 @@ class ArticleSitemap(BaseSitemap):
     changefreq = 'weekly'
     
     def items(self):
-        return Article.objects.filter(
+        qs = Article.objects.filter(
             publish_status='published',
             sitemap_include=True
         ).order_by('-updated_at')
+        return self._filter_redirected_items(qs)
     
     def location(self, item):
         return item.get_absolute_url()

@@ -290,42 +290,34 @@ class TagUniversityListView(BreadcrumbMixin, ListView):
     context_object_name = 'universities'
     paginate_by = 20
 
+    def _get_tag(self):
+        """Resolve tag by slug (raw or URL-unquoted) or raise Http404."""
+        if not hasattr(self, '_tag'):
+            from apps.articles.models import Tag
+            self._tag = Tag.get_by_slug_or_404(self.kwargs.get('slug'))
+        return self._tag
+
     def get_queryset(self):
-        tag_slug = self.kwargs.get('slug')
+        tag = self._get_tag()
         return University.objects.filter(
             publish_status='published',
-            tags__slug=tag_slug
+            tags=tag
         ).prefetch_related(
             'related_majors',
             'related_articles'
-        ).order_by('name')
+        ).order_by('name').distinct()
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         from django.urls import reverse
-        from apps.articles.models import Tag
         context['clear_url'] = reverse('universities:list')
-        
-        tag_slug = self.kwargs.get('slug')
-        try:
-            context['tag'] = Tag.objects.get(slug=tag_slug)
-        except Tag.DoesNotExist:
-            context['tag'] = None
-        
+        context['tag'] = self._get_tag()
         return context
 
     def get_breadcrumbs(self):
-        tag_slug = self.kwargs.get('slug')
-        from apps.articles.models import Tag
-        try:
-            tag = Tag.objects.get(slug=tag_slug)
-            return (BreadcrumbTrail()
-                .add_section('home')
-                .add_section('universities')
-                .current(f'وسم: {tag.name}')
-                .build())
-        except Tag.DoesNotExist:
-            return (BreadcrumbTrail()
-                .add_section('home')
-                .add_section('universities')
-                .build())
+        tag = self._get_tag()
+        return (BreadcrumbTrail()
+            .add_section('home')
+            .add_section('universities')
+            .current(f'وسم: {tag.name}')
+            .build())

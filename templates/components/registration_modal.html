@@ -41,8 +41,6 @@
 
         <!-- Registration Form -->
         <form method="POST" action="{% url 'leads:submit' %}" id="regWizardForm" class="reg-wizard-form" data-lead-form="true" novalidate>
-            {% csrf_token %}
-            
             <!-- Honeypot Antispam (Guarded against autofill) -->
             <input type="text" name="hp_field_x" tabindex="-1" autocomplete="new-password" aria-hidden="true" style="position: absolute; left: -9999px; opacity: 0; pointer-events: none;">
             
@@ -106,13 +104,6 @@
                                     <li class="intl-phone-search-wrap">
                                         <input type="text" class="intl-phone-search" placeholder="ابحث عن دولة..." autocomplete="off">
                                     </li>
-                                    {% for iso, name, code, placeholder in phone_countries %}
-                                    <li role="option" data-code="{{ code }}" data-flag="{{ iso }}" data-placeholder="{{ placeholder }}">
-                                        <img data-src="https://flagcdn.com/w20/{{ iso }}.png" alt="" loading="lazy">
-                                        <span class="intl-phone-name">{{ name }}</span>
-                                        <span class="intl-phone-dial" dir="ltr">{{ code }}</span>
-                                    </li>
-                                    {% endfor %}
                                 </ul>
                             </div>
                             <input type="tel" name="phone_number" id="reg_phone" class="intl-phone-input" value="{{ reg_modal_data.phone_number|default:'' }}" placeholder="{{ default_placeholder|default:'12 345 6789' }}" dir="ltr" autocomplete="tel" enterkeyhint="next" required>

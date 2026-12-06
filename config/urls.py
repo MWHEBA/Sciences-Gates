@@ -7,7 +7,11 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib.sitemaps.views import sitemap
 from django.views.generic import RedirectView
-from apps.core.views import HomeView, AboutView, ContactView, FAQView, VisaTrackingView, LegacyUrlDetailView, PrivacyView, TermsView
+from apps.core.views import (
+    HomeView, AboutView, ContactView, FAQView, VisaTrackingView,
+    LegacyUrlDetailView, LegacyCategoryRedirectView, LegacyTagGoneView,
+    PrivacyView, TermsView,
+)
 from apps.seo.views import robots_txt, indexnow_key_view, llms_txt
 from apps.seo.sitemaps import sitemaps
 from apps.articles.views import AuthorDetailView
@@ -37,7 +41,11 @@ urlpatterns = [
     path('indexnow.txt', indexnow_key_view, name='indexnow_txt'),
     path(f'{getattr(settings, "INDEXNOW_KEY", "c7a8b9f0e1d2c3b4a5f6e7d8c9b0a1f2")}.txt', indexnow_key_view, name='indexnow_key'),
     path('sitemap.xml', sitemap, {'sitemaps': sitemaps}, name='django.contrib.sitemaps.views.sitemap'),
-    re_path(r'^(?P<slug>[^/]+)/$', LegacyUrlDetailView.as_view(), name='legacy_detail'),
+    path('sitemap_index.xml', RedirectView.as_view(url='/sitemap.xml', permanent=True), name='wp_sitemap_index_redirect'),
+    path('wp-sitemap.xml', RedirectView.as_view(url='/sitemap.xml', permanent=True), name='wp_sitemap_redirect'),
+    re_path(r'^category/(?P<slug>[^/]+)(?:/page/\d+)?/?$', LegacyCategoryRedirectView.as_view(), name='legacy_category'),
+    re_path(r'^tag/(?P<slug>[^/]+)(?:/page/\d+)?/?$', LegacyTagGoneView.as_view(), name='legacy_tag_gone'),
+    re_path(r'^(?P<slug>[^/]+)/?$', LegacyUrlDetailView.as_view(), name='legacy_detail'),
 ]
 
 # Serve media files in development

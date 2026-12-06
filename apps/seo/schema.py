@@ -193,8 +193,8 @@ class SchemaGenerator:
 
         schema = {
             "@context": "https://schema.org",
-            "@type": "NewsArticle",
-            "@id": f"{article_url}#newsarticle",
+            "@type": "Article",
+            "@id": f"{article_url}#article",
             "mainEntityOfPage": {
                 "@type": "WebPage",
                 "@id": article_url
